@@ -24,11 +24,15 @@ main{max-width:1100px;margin:auto;padding:24px 16px 48px}.top{display:flex;align
 .n1{color:#0000ff!important}.n2{color:#008000!important}.n3{color:#ff0000!important}.n4{color:#000080!important}.n5{color:#800000!important}.n6{color:#008080!important}.n7{color:#000!important}.n8{color:#808080!important}
 .mine-row{display:flex;align-items:center;gap:8px}.field .mine-row span{margin:0;min-width:48px;text-align:right}
 @media(max-width:760px){.cell{font-size:11px}.cell.two{font-size:9px}}
+.board,.board *,#tool{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.flag-setting{max-width:420px;margin:20px auto 70px}
+#tool{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:64px;height:64px;font-size:30px;background:#c0c0c0;border:4px solid;border-color:#fff #808080 #808080 #fff;border-radius:0;z-index:10}
+#tool[hidden]{display:none}
 </style>
 </head>
 <body>
 <main>
-<header class="top"><div class="brand"><h1>Large Minesweeper</h1><p>Buscaminas, pero con más alcance.</p></div><span class="pill">PROTOTIPO 0.1</span></header>
+<header class="top"><div class="brand"><h1>Large Minesweeper</h1><p>Buscaminas, pero con más alcance.</p></div><span class="pill">PROTOTIPO 0.4</span></header>
 <div class="layout">
 <aside class="panel">
 <h2>Configuración</h2>
@@ -46,11 +50,23 @@ main{max-width:1100px;margin:auto;padding:24px 16px 48px}.top{display:flex;align
 <p class="footer">Los números cuentan las minas en el cuadrado indicado, excluyendo la propia casilla. En radio 2, el área total es de 5×5.</p>
 </section>
 </div>
+<label class="field flag-setting"><span>Modo de bandera</span><select id="flagMode"><option value="hold">Mantener para bandera, tocar para descubrir</option><option value="button">Botón en pantalla</option></select></label>
 </main>
+<button id="tool" type="button" hidden aria-label="Modo actual: descubrir">👆</button>
 <script>
 (()=>{
 const $=id=>document.getElementById(id);let W=16,H=12,mineTotal=30,radius=2,cells=[],started=false,ended=false,minesPlaced=false,seconds=0,tick=null,revealed=0,flags=0;
-const board=$('board');
+const board=$('board');let flagTool=false,hold=null,longFired=false,touching=false,startX=0,startY=0;
+function cancelHold(){clearTimeout(hold);hold=null}
+function act(c){if(ended)return;if(c.revealed)chord(c);else if($('flagMode').value==='button'&&flagTool)toggleFlag(c);else reveal(c)}
+function chord(c){if(!c.count)return;const ns=neighbors(c.x,c.y);if(ns.filter(n=>n.flag).length!==c.count)return;for(const n of ns){if(ended)break;reveal(n)}}
+function bind(b,c){
+b.addEventListener('pointerdown',e=>{cancelHold();longFired=false;touching=e.pointerType!=='mouse';startX=e.clientX;startY=e.clientY;if(touching&&$('flagMode').value==='hold'&&!c.revealed)hold=setTimeout(()=>{longFired=true;toggleFlag(c)},450)});
+b.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-startX,e.clientY-startY)>10)cancelHold()});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,cancelHold));
+b.addEventListener('click',()=>{if(longFired){longFired=false;return}act(c)});
+b.addEventListener('contextmenu',e=>{e.preventDefault();if(!touching)toggleFlag(c)})}
+function setTool(f){flagTool=f;$('tool').textContent=f?'🚩':'👆';$('tool').setAttribute('aria-label','Modo actual: '+(f?'bandera':'descubrir'))}
 function clamp(v,min,max){return Math.max(min,Math.min(max,Math.floor(Number(v)||min)))}
 function neighbors(x,y){const out=[];for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){if(dx===0&&dy===0)continue;const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H)out.push(cells[ny*W+nx]);}return out}
 function stopTimer(){if(tick){clearInterval(tick);tick=null}}
@@ -60,14 +76,16 @@ function updatePct(){const t=clamp($('width').value,5,40)*clamp($('height').valu
 function updateStats(){updatePct();$('remaining').textContent=mineTotal-flags;$('radius').textContent=radius+' · '+(radius*2+1)+'×'+(radius*2+1)}
 function announce(message){$('toast').textContent=message;$('toast').classList.add('show')}
 function build(){stopTimer();W=clamp($('width').value,5,40);H=clamp($('height').value,5,30);radius=$('mode').value==='classic'?1:2;mineTotal=clamp($('mines').value,1,W*H-1);$('width').value=W;$('height').value=H;$('mines').value=mineTotal;$('mines').max=W*H-1;seconds=0;started=false;ended=false;minesPlaced=false;revealed=0;flags=0;$('timer').textContent='00:00';$('status').textContent='Elegí cualquier casilla: la primera será un 0';$('toast').classList.remove('show');cells=Array.from({length:W*H},(_,i)=>({x:i%W,y:Math.floor(i/W),mine:false,count:0,revealed:false,flag:false,el:null}));
-board.style.gridTemplateColumns=`repeat(${W},32px)`;board.innerHTML='';cells.forEach(c=>{const b=document.createElement('button');b.className='cell';b.type='button';b.setAttribute('aria-label',`Fila ${c.y+1}, columna ${c.x+1}, oculta`);b.addEventListener('click',()=>reveal(c));b.addEventListener('contextmenu',e=>{e.preventDefault();toggleFlag(c)});let hold; b.addEventListener('touchstart',()=>{hold=setTimeout(()=>{toggleFlag(c);hold=null},480)},{passive:true});['touchend','touchmove','touchcancel'].forEach(ev=>b.addEventListener(ev,()=>{if(hold){clearTimeout(hold);hold=null}},{passive:true}));c.el=b;board.appendChild(b)});updateStats();}
-function paint(c){const b=c.el;b.className='cell';b.disabled=c.revealed||ended;if(c.flag){b.classList.add('flagged');b.textContent='⚑';b.setAttribute('aria-label','Bandera');return}if(!c.revealed){b.textContent='';b.setAttribute('aria-label',`Fila ${c.y+1}, columna ${c.x+1}, oculta`);return}b.classList.add('revealed');if(c.mine){b.classList.add('mine');b.textContent='✹'}else if(c.count){b.textContent=c.count;b.classList.add('n'+Math.min(c.count,8));if(c.count>9)b.classList.add('two')}else b.textContent='';b.setAttribute('aria-label',c.mine?'Mina':`Número ${c.count}`)}
+board.style.gridTemplateColumns=`repeat(${W},32px)`;board.innerHTML='';cells.forEach(c=>{const b=document.createElement('button');b.className='cell';b.type='button';b.setAttribute('aria-label',`Fila ${c.y+1}, columna ${c.x+1}, oculta`);bind(b,c);c.el=b;board.appendChild(b)});updateStats();}
+function paint(c){const b=c.el;b.className='cell';b.disabled=ended;if(c.flag){b.classList.add('flagged');b.textContent='⚑';b.setAttribute('aria-label','Bandera');return}if(!c.revealed){b.textContent='';b.setAttribute('aria-label',`Fila ${c.y+1}, columna ${c.x+1}, oculta`);return}b.classList.add('revealed');if(c.mine){b.classList.add('mine');b.textContent='✹'}else if(c.count){b.textContent=c.count;b.classList.add('n'+Math.min(c.count,8));if(c.count>9)b.classList.add('two')}else b.textContent='';b.setAttribute('aria-label',c.mine?'Mina':`Número ${c.count}`)}
 function placeMines(first){const safe=cells.filter(v=>Math.abs(v.x-first.x)>radius||Math.abs(v.y-first.y)>radius);const shuffled=safe.slice();for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]]}if(mineTotal>shuffled.length){mineTotal=shuffled.length;$('mines').value=mineTotal;announce('Se redujo la cantidad de minas para garantizar que la primera casilla sea un 0.')}shuffled.slice(0,mineTotal).forEach(v=>v.mine=true);cells.forEach(v=>{v.count=v.mine?0:neighbors(v.x,v.y).filter(n=>n.mine).length});minesPlaced=true;updateStats()}
 function toggleFlag(c){if(ended||c.revealed)return;c.flag=!c.flag;flags+=c.flag?1:-1;paint(c);updateStats()}
 function reveal(c){if(ended||c.flag||c.revealed)return;if(!minesPlaced)placeMines(c);startTimer();if(c.mine){c.revealed=true;cells.filter(v=>v.mine).forEach(v=>{v.revealed=true;paint(v)});ended=true;stopTimer();$('status').textContent='Partida terminada';announce('¡BOOM! Encontraste una mina. Iniciá otra partida para volver a intentarlo.');cells.forEach(v=>{if(!v.revealed)v.el.disabled=true});return}flood(c);checkWin()}
 function flood(first){const stack=[first];while(stack.length){const c=stack.pop();if(c.revealed||c.flag||c.mine)continue;c.revealed=true;revealed++;paint(c);if(c.count===0)neighbors(c.x,c.y).filter(n=>Math.abs(n.x-c.x)<=1&&Math.abs(n.y-c.y)<=1).forEach(n=>{if(!n.revealed&&!n.flag&&!n.mine)stack.push(n)})}}
 function checkWin(){if(ended)return;if(revealed===W*H-mineTotal){ended=true;stopTimer();$('status').textContent='¡Victoria!';announce('¡Tablero despejado! Ganaste en '+formatTime(seconds)+'.');cells.forEach(c=>c.el.disabled=true)}}
 ['width','height','mines'].forEach(id=>$(id).addEventListener('input',updatePct));
+$('tool').addEventListener('click',()=>setTool(!flagTool));
+$('flagMode').addEventListener('change',()=>{$('tool').hidden=$('flagMode').value!=='button';setTool(false)});
 $('newGame').addEventListener('click',build);$('mode').addEventListener('change',()=>{$('radius').textContent=$('mode').value==='classic'?'1 · 3×3':'2 · 5×5'});$('resetZoom').addEventListener('click',()=>$('boardWrap').scrollTo({left:0,top:0,behavior:'smooth'}));$('width').addEventListener('change',()=>{$('mines').max=clamp($('width').value,5,40)*clamp($('height').value,5,30)-1});$('height').addEventListener('change',()=>{$('mines').max=clamp($('width').value,5,40)*clamp($('height').value,5,30)-1});build();
 })();
 </script>
