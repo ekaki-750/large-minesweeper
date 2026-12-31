@@ -28,11 +28,16 @@ main{max-width:1100px;margin:auto;padding:24px 16px 48px}.top{display:flex;align
 .flag-setting{max-width:420px;margin:20px auto 70px}
 #tool{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:64px;height:64px;font-size:30px;background:#c0c0c0;border:4px solid;border-color:#fff #808080 #808080 #fff;border-radius:0;z-index:10}
 #tool[hidden]{display:none}
+:root{--flag:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABBklEQVR4nO2aTQ6CUAwG0XgENnoIT8WxOJ9uuINuWGFCQ97PSDqzJcDkS9u8EoZBRDJzoQW2jOP42bu+LEtV52vNh50RA6AFaG69X/gKevzZS2QlfQUYAC1A03wGbHv+Pk37N8xzS50f0leAAdACNMUz4GiPvzv3eET6CjAAWoAm3K2js3ttol3A7wGVMQBagCY8BzyCnus9I2qTvgIMgBagKd4Fzj4j0leAAdACNM2/CW5nxL/NhPQVYAC0AI3/B9R82BkxAFqAxgBoARoDoAVoDIAWoDEAWoCm+y4QnfVLOborpK8AA6AFaIpnQOueLiWaCekrwABoARoDoAVoDIAWEBEh+QJ3uyzmOO/H7gAAAABJRU5ErkJggg==);--bomb:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAA80lEQVR4nO2bSw6EIBTAnpM5gtz/gHiHmb0LX4xAJbRbE20aUPxtMZh9339X24/j2Ea5RER8Rh7sjRiAFqAxAC1AYwBagKb7NTe77mf0XhcsPwIMQAvQ3J5fT+d0b+6eM5YfAQagBWgMQAvQGIAWoPm23mGt9XJ7KaX1IR+x/AgwAC1Ak54D3r72P3P2ze4Nlh8BBqAFaLbZ5nhrlh8BBqAFaAxAC9AYgBagSZ+hz75O8F4gwQC0AI3vBnuJzIIBaAEaA9ACNAagBWgMQAvQGIAWoPFb4Z47nwED0AI0Q//Ri/C/wddhAFqAxgC0AI0BaAGaPz0qJfPfZcu6AAAAAElFTkSuQmCC);--x:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAA/0lEQVR4nO2bQQ6DMAwES9/A/1/IH9orag+RFSdD4pkbEi2jle1CGo7X5pzn+bkfX9d13I/fc3WehwHQAjRH64RWDz2NX98W5SvAAGgBmr9+jvYQPRN6fctXgAHQAjTh+4AWo2dCtk/5CjAAWoAm3K+zZ8Lo65WvAAOgBWi6f7Oze3T2jClfAQZAC9Ck37dHezhK9rNG+QowAFqAZvh6Xu9MGL2+UL4CDIAWoDEAWoDGAGgBGp8FMr9sRQyAFqBxTbDnwztgALQAjf8NxnT2wwBoARr3CPXprI8B0AI07hXO1VkPA6AFaHxnaJTIKhgALUDz6H7OwHeHGxgALUDzBdVKXug2+WGEAAAAAElFTkSuQmCC)}
+.cell.flagged,.cell.mine,#tool.flag{background-repeat:no-repeat;background-position:center;background-size:80%;image-rendering:pixelated}
+.cell.flagged{background-image:var(--flag)}.cell.revealed.mine{background-color:#c0c0c0;background-image:var(--bomb)}.cell.revealed.mine.boom{background-color:#f00}
+.cell.flagged.ok{background-color:#f00;background-image:var(--flag),var(--bomb)}.cell.flagged.bad{background-image:var(--x),var(--flag)}
+#tool.flag{background-image:var(--flag)}
 </style>
 </head>
 <body>
 <main>
-<header class="top"><div class="brand"><h1>Large Minesweeper</h1><p>Buscaminas, pero con más alcance.</p></div><span class="pill">PROTOTIPO 0.4</span></header>
+<header class="top"><div class="brand"><h1>Large Minesweeper</h1><p>Buscaminas, pero con más alcance.</p></div><span class="pill">PROTOTIPO 0.6</span></header>
 <div class="layout">
 <aside class="panel">
 <h2>Configuración</h2>
@@ -55,7 +60,7 @@ main{max-width:1100px;margin:auto;padding:24px 16px 48px}.top{display:flex;align
 <button id="tool" type="button" hidden aria-label="Modo actual: descubrir">👆</button>
 <script>
 (()=>{
-const $=id=>document.getElementById(id);let W=16,H=12,mineTotal=30,radius=2,cells=[],started=false,ended=false,minesPlaced=false,seconds=0,tick=null,revealed=0,flags=0;
+const $=id=>document.getElementById(id);let W=16,H=12,mineTotal=30,radius=2,cells=[],started=false,ended=false,lost=false,minesPlaced=false,seconds=0,tick=null,revealed=0,flags=0;
 const board=$('board');let gameMode='large';
 const KNIGHT=[[-1,-2],[1,-2],[-2,-1],[2,-1],[-2,1],[2,1],[-1,2],[1,2]];
 const SHAPES={horse:KNIGHT,corners:[[-1,-1],[1,-1],[-1,1],[1,1]],cornerless:[[0,-1],[-1,0],[1,0],[0,1]]};
@@ -69,7 +74,7 @@ b.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-startX,e.clientY-st
 ['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,cancelHold));
 b.addEventListener('click',()=>{if(longFired){longFired=false;return}act(c)});
 b.addEventListener('contextmenu',e=>{e.preventDefault();if(!touching)toggleFlag(c)})}
-function setTool(f){flagTool=f;$('tool').textContent=f?'🚩':'👆';$('tool').setAttribute('aria-label','Modo actual: '+(f?'bandera':'descubrir'))}
+function setTool(f){flagTool=f;$('tool').textContent=f?'':'👆';$('tool').classList.toggle('flag',f);$('tool').setAttribute('aria-label','Modo actual: '+(f?'bandera':'descubrir'))}
 function clamp(v,min,max){return Math.max(min,Math.min(max,Math.floor(Number(v)||min)))}
 function neighbors(x,y){let offs=SHAPES[gameMode];if(!offs){offs=[];for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++)if(dx||dy)offs.push([dx,dy])}return offs.map(([dx,dy])=>[x+dx,y+dy]).filter(([a,b])=>a>=0&&a<W&&b>=0&&b<H).map(([a,b])=>cells[b*W+a])}
 function stopTimer(){if(tick){clearInterval(tick);tick=null}}
@@ -78,12 +83,12 @@ function startTimer(){if(started)return;started=true;tick=setInterval(()=>{$('ti
 function updatePct(){const t=clamp($('width').value,5,40)*clamp($('height').value,5,30);$('pct').textContent=(Math.min(Number($('mines').value)||0,t-1)/t*100).toFixed(1)+'%'}
 function updateStats(){updatePct();$('remaining').textContent=mineTotal-flags;$('radius').textContent=modeLabel(gameMode)}
 function announce(message){$('toast').textContent=message;$('toast').classList.add('show')}
-function build(){stopTimer();W=clamp($('width').value,5,40);H=clamp($('height').value,5,30);gameMode=$('mode').value;radius=gameMode==='classic'?1:2;mineTotal=clamp($('mines').value,1,W*H-1);$('width').value=W;$('height').value=H;$('mines').value=mineTotal;$('mines').max=W*H-1;seconds=0;started=false;ended=false;minesPlaced=false;revealed=0;flags=0;$('timer').textContent='00:00';$('status').textContent='Elegí cualquier casilla: la primera será un 0';$('toast').classList.remove('show');cells=Array.from({length:W*H},(_,i)=>({x:i%W,y:Math.floor(i/W),mine:false,count:0,revealed:false,flag:false,el:null}));
+function build(){stopTimer();W=clamp($('width').value,5,40);H=clamp($('height').value,5,30);gameMode=$('mode').value;radius=gameMode==='classic'?1:2;mineTotal=clamp($('mines').value,1,W*H-1);$('width').value=W;$('height').value=H;$('mines').value=mineTotal;$('mines').max=W*H-1;seconds=0;started=false;ended=false;lost=false;minesPlaced=false;revealed=0;flags=0;$('timer').textContent='00:00';$('status').textContent='Elegí cualquier casilla: la primera será un 0';$('toast').classList.remove('show');cells=Array.from({length:W*H},(_,i)=>({x:i%W,y:Math.floor(i/W),mine:false,count:0,revealed:false,flag:false,el:null}));
 board.style.gridTemplateColumns=`repeat(${W},32px)`;board.innerHTML='';cells.forEach(c=>{const b=document.createElement('button');b.className='cell';b.type='button';b.setAttribute('aria-label',`Fila ${c.y+1}, columna ${c.x+1}, oculta`);bind(b,c);c.el=b;board.appendChild(b)});updateStats();}
-function paint(c){const b=c.el;b.className='cell';b.disabled=ended;if(c.flag){b.classList.add('flagged');b.textContent='⚑';b.setAttribute('aria-label','Bandera');return}if(!c.revealed){b.textContent='';b.setAttribute('aria-label',`Fila ${c.y+1}, columna ${c.x+1}, oculta`);return}b.classList.add('revealed');if(c.mine){b.classList.add('mine');b.textContent='✹'}else if(c.count){b.textContent=c.count;b.classList.add('n'+Math.min(c.count,8));if(c.count>9)b.classList.add('two')}else b.textContent='';b.setAttribute('aria-label',c.mine?'Mina':`Número ${c.count}`)}
+function paint(c){const b=c.el;b.className='cell';b.disabled=ended;if(c.flag){b.classList.add('flagged');if(lost)b.classList.add(c.mine?'ok':'bad');b.textContent='';b.setAttribute('aria-label','Bandera');return}if(!c.revealed){b.textContent='';b.setAttribute('aria-label',`Fila ${c.y+1}, columna ${c.x+1}, oculta`);return}b.classList.add('revealed');if(c.mine){b.classList.add('mine');if(c.boom)b.classList.add('boom');b.textContent=''}else if(c.count){b.textContent=c.count;b.classList.add('n'+Math.min(c.count,8));if(c.count>9)b.classList.add('two')}else b.textContent='';b.setAttribute('aria-label',c.mine?'Mina':`Número ${c.count}`)}
 function placeMines(first){const zone=new Set([first,...neighbors(first.x,first.y)]);const safe=cells.filter(v=>!zone.has(v));const shuffled=safe.slice();for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]]}if(mineTotal>shuffled.length){mineTotal=shuffled.length;$('mines').value=mineTotal;announce('Se redujo la cantidad de minas para garantizar que la primera casilla sea un 0.')}shuffled.slice(0,mineTotal).forEach(v=>v.mine=true);cells.forEach(v=>{v.count=v.mine?0:neighbors(v.x,v.y).filter(n=>n.mine).length});minesPlaced=true;updateStats()}
 function toggleFlag(c){if(ended||c.revealed)return;c.flag=!c.flag;flags+=c.flag?1:-1;paint(c);updateStats()}
-function reveal(c){if(ended||c.flag||c.revealed)return;if(!minesPlaced)placeMines(c);startTimer();if(c.mine){c.revealed=true;cells.filter(v=>v.mine).forEach(v=>{v.revealed=true;paint(v)});ended=true;stopTimer();$('status').textContent='Partida terminada';announce('¡BOOM! Encontraste una mina. Iniciá otra partida para volver a intentarlo.');cells.forEach(v=>{if(!v.revealed)v.el.disabled=true});return}flood(c);checkWin()}
+function reveal(c){if(ended||c.flag||c.revealed)return;if(!minesPlaced)placeMines(c);startTimer();if(c.mine){ended=true;lost=true;c.boom=true;cells.filter(v=>v.mine||v.flag).forEach(v=>{if(!v.flag)v.revealed=true;paint(v)});stopTimer();$('status').textContent='Partida terminada';announce('¡BOOM! Encontraste una mina. Iniciá otra partida para volver a intentarlo.');cells.forEach(v=>{if(!v.revealed)v.el.disabled=true});return}flood(c);checkWin()}
 function spread(c){const zone=neighbors(c.x,c.y);if(gameMode==='horse')return zone;const around=cells.filter(n=>n!==c&&Math.abs(n.x-c.x)<=1&&Math.abs(n.y-c.y)<=1);
 if(gameMode==='corners'||gameMode==='cornerless')return [...new Set([...zone,...around.filter(n=>!n.mine&&n.count===0)])];return around}
 function flood(first){const stack=[first];while(stack.length){const c=stack.pop();if(c.revealed||c.flag||c.mine)continue;c.revealed=true;revealed++;paint(c);if(c.count===0)spread(c).forEach(n=>{if(!n.revealed&&!n.flag&&!n.mine)stack.push(n)})}}
