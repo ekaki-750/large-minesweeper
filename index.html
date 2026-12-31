@@ -36,7 +36,7 @@ main{max-width:1100px;margin:auto;padding:24px 16px 48px}.top{display:flex;align
 <div class="layout">
 <aside class="panel">
 <h2>Configuración</h2>
-<label class="field"><span>Modo de juego</span><select id="mode"><option value="large">Large Minesweeper · Radio 2</option><option value="horse">Horse Minesweeper · Caballo</option><option value="classic">Clásico · Radio 1</option></select></label>
+<label class="field"><span>Modo de juego</span><select id="mode"><option value="large">Large Minesweeper · Radio 2</option><option value="horse">Horse Minesweeper · Caballo</option><option value="corners">Corners · Esquinas</option><option value="cornerless">Cornerless · Aristas</option><option value="classic">Clásico · Radio 1</option></select></label>
 <label class="field"><span>Ancho del tablero</span><input id="width" type="number" min="5" max="40" value="16"></label>
 <label class="field"><span>Alto del tablero</span><input id="height" type="number" min="5" max="30" value="12"></label>
 <label class="field"><span>Cantidad de minas</span><div class="mine-row"><input id="mines" type="number" min="1" max="479" value="30"><span id="pct"></span></div></label>
@@ -47,7 +47,7 @@ main{max-width:1100px;margin:auto;padding:24px 16px 48px}.top{display:flex;align
 <div class="stats"><div class="stat"><small>Minas restantes</small><strong id="remaining">30</strong></div><div class="stat"><small>Tiempo</small><strong id="timer">00:00</strong></div><div class="stat"><small>Alcance</small><strong id="radius">2 · 5×5</strong></div><div class="status" id="status">Preparado para jugar</div></div>
 <div class="board-wrap" id="boardWrap"><div class="board" id="board" aria-label="Tablero de Buscaminas"></div></div>
 <div class="toast" id="toast" role="status"></div>
-<p class="footer">Los números cuentan las minas en el área del modo elegido: 5×5 (Large), 3×3 (Clásico) o los saltos en L del caballo (Horse).</p>
+<p class="footer">Cada número cuenta las minas según el modo: Large (5×5), Clásico (3×3), Horse (saltos en L), Corners (diagonales) o Cornerless (arriba, abajo y costados).</p>
 </section>
 </div>
 <label class="field flag-setting"><span>Modo de bandera</span><select id="flagMode"><option value="hold">Mantener para bandera, tocar para descubrir</option><option value="button">Botón en pantalla</option></select></label>
@@ -58,7 +58,8 @@ main{max-width:1100px;margin:auto;padding:24px 16px 48px}.top{display:flex;align
 const $=id=>document.getElementById(id);let W=16,H=12,mineTotal=30,radius=2,cells=[],started=false,ended=false,minesPlaced=false,seconds=0,tick=null,revealed=0,flags=0;
 const board=$('board');let gameMode='large';
 const KNIGHT=[[-1,-2],[1,-2],[-2,-1],[2,-1],[-2,1],[2,1],[-1,2],[1,2]];
-const modeLabel=m=>m==='horse'?'Caballo · L':m==='classic'?'1 · 3×3':'2 · 5×5';let flagTool=false,hold=null,longFired=false,touching=false,startX=0,startY=0;
+const SHAPES={horse:KNIGHT,corners:[[-1,-1],[1,-1],[-1,1],[1,1]],cornerless:[[0,-1],[-1,0],[1,0],[0,1]]};
+const modeLabel=m=>m==='corners'?'Esquinas':m==='cornerless'?'Aristas':m==='horse'?'Caballo · L':m==='classic'?'1 · 3×3':'2 · 5×5';let flagTool=false,hold=null,longFired=false,touching=false,startX=0,startY=0;
 function cancelHold(){clearTimeout(hold);hold=null}
 function act(c){if(ended)return;if(c.revealed)chord(c);else if($('flagMode').value==='button'&&flagTool)toggleFlag(c);else reveal(c)}
 function chord(c){if(!c.count)return;const ns=neighbors(c.x,c.y);if(ns.filter(n=>n.flag).length!==c.count)return;for(const n of ns){if(ended)break;reveal(n)}}
@@ -70,7 +71,7 @@ b.addEventListener('click',()=>{if(longFired){longFired=false;return}act(c)});
 b.addEventListener('contextmenu',e=>{e.preventDefault();if(!touching)toggleFlag(c)})}
 function setTool(f){flagTool=f;$('tool').textContent=f?'🚩':'👆';$('tool').setAttribute('aria-label','Modo actual: '+(f?'bandera':'descubrir'))}
 function clamp(v,min,max){return Math.max(min,Math.min(max,Math.floor(Number(v)||min)))}
-function neighbors(x,y){let offs=KNIGHT;if(gameMode!=='horse'){offs=[];for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++)if(dx||dy)offs.push([dx,dy])}return offs.map(([dx,dy])=>[x+dx,y+dy]).filter(([a,b])=>a>=0&&a<W&&b>=0&&b<H).map(([a,b])=>cells[b*W+a])}
+function neighbors(x,y){let offs=SHAPES[gameMode];if(!offs){offs=[];for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++)if(dx||dy)offs.push([dx,dy])}return offs.map(([dx,dy])=>[x+dx,y+dy]).filter(([a,b])=>a>=0&&a<W&&b>=0&&b<H).map(([a,b])=>cells[b*W+a])}
 function stopTimer(){if(tick){clearInterval(tick);tick=null}}
 function formatTime(n){return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')}
 function startTimer(){if(started)return;started=true;tick=setInterval(()=>{$('timer').textContent=formatTime(++seconds)},1000)}
@@ -83,12 +84,14 @@ function paint(c){const b=c.el;b.className='cell';b.disabled=ended;if(c.flag){b.
 function placeMines(first){const zone=new Set([first,...neighbors(first.x,first.y)]);const safe=cells.filter(v=>!zone.has(v));const shuffled=safe.slice();for(let i=shuffled.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]]}if(mineTotal>shuffled.length){mineTotal=shuffled.length;$('mines').value=mineTotal;announce('Se redujo la cantidad de minas para garantizar que la primera casilla sea un 0.')}shuffled.slice(0,mineTotal).forEach(v=>v.mine=true);cells.forEach(v=>{v.count=v.mine?0:neighbors(v.x,v.y).filter(n=>n.mine).length});minesPlaced=true;updateStats()}
 function toggleFlag(c){if(ended||c.revealed)return;c.flag=!c.flag;flags+=c.flag?1:-1;paint(c);updateStats()}
 function reveal(c){if(ended||c.flag||c.revealed)return;if(!minesPlaced)placeMines(c);startTimer();if(c.mine){c.revealed=true;cells.filter(v=>v.mine).forEach(v=>{v.revealed=true;paint(v)});ended=true;stopTimer();$('status').textContent='Partida terminada';announce('¡BOOM! Encontraste una mina. Iniciá otra partida para volver a intentarlo.');cells.forEach(v=>{if(!v.revealed)v.el.disabled=true});return}flood(c);checkWin()}
-function flood(first){const stack=[first];while(stack.length){const c=stack.pop();if(c.revealed||c.flag||c.mine)continue;c.revealed=true;revealed++;paint(c);if(c.count===0)neighbors(c.x,c.y).filter(n=>gameMode==='horse'||Math.abs(n.x-c.x)<=1&&Math.abs(n.y-c.y)<=1).forEach(n=>{if(!n.revealed&&!n.flag&&!n.mine)stack.push(n)})}}
+function spread(c){const zone=neighbors(c.x,c.y);if(gameMode==='horse')return zone;const around=cells.filter(n=>n!==c&&Math.abs(n.x-c.x)<=1&&Math.abs(n.y-c.y)<=1);
+if(gameMode==='corners'||gameMode==='cornerless')return [...new Set([...zone,...around.filter(n=>!n.mine&&n.count===0)])];return around}
+function flood(first){const stack=[first];while(stack.length){const c=stack.pop();if(c.revealed||c.flag||c.mine)continue;c.revealed=true;revealed++;paint(c);if(c.count===0)spread(c).forEach(n=>{if(!n.revealed&&!n.flag&&!n.mine)stack.push(n)})}}
 function checkWin(){if(ended)return;if(revealed===W*H-mineTotal){ended=true;stopTimer();$('status').textContent='¡Victoria!';announce('¡Tablero despejado! Ganaste en '+formatTime(seconds)+'.');cells.forEach(c=>c.el.disabled=true)}}
 ['width','height','mines'].forEach(id=>$(id).addEventListener('input',updatePct));
 $('tool').addEventListener('click',()=>setTool(!flagTool));
 $('flagMode').addEventListener('change',()=>{$('tool').hidden=$('flagMode').value!=='button';setTool(false)});
-$('newGame').addEventListener('click',build);$('mode').addEventListener('change',()=>{$('radius').textContent=modeLabel($('mode').value)});$('resetZoom').addEventListener('click',()=>$('boardWrap').scrollTo({left:0,top:0,behavior:'smooth'}));$('width').addEventListener('change',()=>{$('mines').max=clamp($('width').value,5,40)*clamp($('height').value,5,30)-1});$('height').addEventListener('change',()=>{$('mines').max=clamp($('width').value,5,40)*clamp($('height').value,5,30)-1});build();
+$('newGame').addEventListener('click',build);$('mode').addEventListener('change',build);$('resetZoom').addEventListener('click',()=>$('boardWrap').scrollTo({left:0,top:0,behavior:'smooth'}));$('width').addEventListener('change',()=>{$('mines').max=clamp($('width').value,5,40)*clamp($('height').value,5,30)-1});$('height').addEventListener('change',()=>{$('mines').max=clamp($('width').value,5,40)*clamp($('height').value,5,30)-1});build();
 })();
 </script>
 </body>
